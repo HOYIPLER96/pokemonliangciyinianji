@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>宝可梦量词大对战 - 经典还原</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Tone.js 用于生成游戏音效 (更新至稳定版) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.19.4/dist/index.js"></script>
+    <style>
+        body {
+            font-family: 'KaiTi', 'STKaiti', serif; /* 修改为清晰的楷体，适合一年级 */
+            background-color: #2c3e50;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #333;
+        }
+
+        .game-boy-wrapper {
+            width: 100%;
+            max-width: 800px;
+            background: #e0e0e0;
+            border-radius: 10px 10px 30px 30px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8), inset 0 0 20px rgba(255,255,255,0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .battle-scene {
+            position: relative;
+            width: 100%;
+            height: 350px;
+            background: linear-gradient(to bottom, #78C850 0%, #a8d582 50%, #d4e5c3 100%);
+            border: 8px solid #444;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.3);
+        }
+
+        ruby {
+            ruby-align: center;
+        }
+        rt {
+            font-family: Arial, Helvetica, sans-serif; /* 拼音使用无衬线字体，字母 a/g 更清晰 */
+            font-size: 14px;
+            color: #555;
+            font-weight: normal;
+            letter-spacing: 0;
+            transform: translateY(-2px);
+        }
+        .dialogue-box rt { font-size: 16px; color: #666; }
+        .btn-option rt { font-size: 14px; color: #444; }
+        #effect-layer rt { font-size: 18px; color: #fff; }
+
+        /* 战斗背景元素（草地阴影等） */
+        .battle-base-enemy {
+            position: absolute;
+            top: 130px;
+            right: 15%;
+            width: 200px;
+            height: 60px;
+            background: rgba(0, 100, 0, 0.2);
+            border-radius: 50%;
+            transform: scaleY(0.5);
+        }
+
+        .battle-base-player {
+            position: absolute;
+            bottom: 40px;
+            left: 10%;
+            width: 250px;
+            height: 80px;
+            background: rgba(0, 100, 0, 0.2);
+            border-radius: 50%;
+            transform: scaleY(0.5);
+        }
+
+        .sprite {
+            position: absolute;
+            image-rendering: pixelated; /* 保持像素风格的清晰度 */
+            transition: all 0.3s;
+        }
+
+        #enemy-sprite {
+            top: 40px;
+            right: 15%;
+            width: 120px;
+            z-index: 10;
+        }
+
+        #player-sprite {
+            bottom: 20px;
+            left: 15%;
+            width: 150px; /* 背影通常比较大 */
+            z-index: 20;
+        }
+
+        /* 血条和状态框 */
+        .status-card {
+            position: absolute;
+            background: #fffdea;
+            border: 4px solid #5a5a5a;
+            border-radius: 12px 0 12px 0;
+            padding: 8px 12px;
+            width: 240px;
+            box-shadow: 2px 2px 0px rgba(0,0,0,0.2);
+            z-index: 30;
+        }
+
+        .enemy-status { top: 20px; left: 20px; }
+        .player-status { bottom: 30px; right: 20px; }
+
+        .hp-bar-container {
+            width: 100%;
+            height: 12px;
+            background-color: #555;
+            border-radius: 6px;
+            margin-top: 5px;
+            border: 2px solid #333;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .hp-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(to bottom, #4ade80, #22c55e);
+            transition: width 0.5s ease-out, background 0.3s;
+        }
+        
+        .hp-text {
+            font-size: 12px;
+            text-align: right;
+            margin-top: 2px;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+        }
+
+        .dialogue-box {
+            background: #fffdea;
+            border: 6px solid #5a5a5a;
+            border-radius: 8px;
+            padding: 15px 20px;
+            min-height: 100px;
+            font-size: 22px;
+            font-weight: bold;
+            color: #333;
+            box-shadow: inset 2px 2px 0px rgba(255,255,255,0.8);
+            position: relative;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .btn-option {
+            background: #fff;
+            border: 3px solid #d1d5db;
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.1s;
+            box-shadow: 0 4px 0 #9ca3af;
+        }
+
+        .btn-option:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #9ca3af;
+        }
+
+        .btn-option:disabled { cursor: not-allowed; opacity: 0.8; }
+        .btn-option.correct { background: #4ade80; border-color: #16a34a; box-shadow: 0 4px 0 #16a34a; color: white; }
+        .btn-option.wrong { background: #ef4444; border-color: #b91c1c; box-shadow: 0 4px 0 #b91c1c; color: white; }
+
+        /* 玩家冲撞动画 */
+        @keyframes tackle {
+            0% { transform: translate(0, 0); }
+            30% { transform: translate(-20px, 20px); }
+            50% { transform: translate(80px, -60px) scale(1.2); }
+            100% { transform: translate(0, 0); }
+        }
+
+        /* 敌人反击冲撞动画 (方向相反) */
+        @keyframes enemyTackle {
+            0% { transform: translate(0, 0); }
+            30% { transform: translate(20px, -20px); }
+            50% { transform: translate(-80px, 60px) scale(1.2); }
+            100% { transform: translate(0, 0); }
+        }
+
+        /* 受伤闪烁动画 */
+        @keyframes takeDamage {
+            0% { filter: brightness(1); transform: translateX(0); }
+            20% { filter: brightness(2) sepia(1) hue-rotate(-50deg) saturate(5); transform: translateX(-10px); }
+            40% { filter: brightness(0); transform: translateX(10px); }
+            60% { filter: brightness(2) sepia(1) hue-rotate(-50deg) saturate(5); transform: translateX(-10px); }
+            80% { filter: brightness(0); transform: translateX(10px); }
+            100% { filter: brightness(1); transform: translateX(0); }
+        }
+
+        @keyframes faint {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(50px); opacity: 0; }
+        }
+
+        .anim-tackle { animation: tackle 0.6s ease-in-out; }
+        .anim-enemy-tackle { animation: enemyTackle 0.6s ease-in-out; }
+        .anim-damage { animation: takeDamage 0.5s linear; }
+        .anim-faint { animation: faint 1s forwards; }
+
+        /* 特效层 */
+        #effect-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 50;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 40px;
+            font-weight: bold;
+            color: #ffde00;
+            text-shadow: 2px 2px 0 #333, -2px -2px 0 #333, 2px -2px 0 #333, -2px 2px 0 #333;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .flash-bg {
+            animation: flashBg 0.3s;
+        }
+        @keyframes flashBg {
+            0%, 100% { background: linear-gradient(to bottom, #78C850 0%, #a8d582 50%, #d4e5c3 100%); }
+            50% { background: #fff; }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- 真实的宝可梦战斗背景音乐 (多重来源备用，防止链接失效) -->
+    <audio id="bgm-audio" loop preload="auto">
+        <!-- Pokémon Showdown 资源库，速度极快且稳定 -->
+        <source src="https://play.pokemonshowdown.com/audio/bw-trainer.mp3" type="audio/mpeg">
+        <source src="https://play.pokemonshowdown.com/audio/rby-trainer.mp3" type="audio/mpeg">
+        <source src="https://archive.org/download/PokemonRedBlueMusic/11.%20Battle%20%28VS%20Wild%20Pokemon%29.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- 开始屏幕 (为了触发音效系统) -->
+    <div id="start-screen" class="absolute inset-0 z-[100] bg-black/90 flex flex-col justify-center items-center text-white">
+        <h1 id="title-text" class="text-4xl md:text-5xl font-bold mb-6 text-yellow-400 drop-shadow-lg text-center tracking-widest">宝可梦量词大对战</h1>
+        <p id="rule-text" class="mb-10 text-2xl">规则：答错题目会被喵喵攻击哦！</p>
+        <button onclick="initGame()" class="bg-blue-600 border-4 border-blue-400 text-white px-10 py-4 rounded-full text-3xl font-bold hover:bg-blue-500 transform hover:scale-110 transition-all shadow-[0_6px_0_#1e3a8a] active:translate-y-2 active:shadow-none">
+            <span id="start-btn-text">开始战斗！</span>
+        </button>
+    </div>
+
+    <div class="game-boy-wrapper">
+        
+        <!-- 计分板 -->
+        <div id="score-board" class="flex justify-between bg-gray-800 text-white px-5 py-3 rounded-t-xl rounded-b-md font-bold text-xl shadow-inner border-4 border-gray-600 mb-[-5px] z-10 relative">
+            <span class="text-green-400"><span id="score-label-correct">答对</span>: <span id="score-correct">0</span></span>
+            <span class="text-red-400"><span id="score-label-wrong">答错</span>: <span id="score-wrong">0</span></span>
+        </div>
+
+        <!-- 音量控制栏 -->
+        <div class="flex justify-end items-center px-4 py-2 bg-gray-700 text-white rounded-b-md text-sm z-10 relative mt-[-5px] shadow-inner border-x-4 border-b-4 border-gray-600">
+            <span class="mr-2 text-gray-300">🎵 <span id="volume-label">音量</span>:</span>
+            <input type="range" id="volume-slider" min="-40" max="0" value="-10" class="w-32 cursor-pointer accent-blue-500">
+        </div>
+
+        <!-- 战斗画面区 -->
+        <div id="battle-area" class="battle-scene">
+            <div class="battle-base-enemy"></div>
+            <div class="battle-base-player"></div>
+
+            <!-- 敌人 (喵喵) -->
+            <div class="status-card enemy-status">
+                <div class="flex justify-between font-bold">
+                    <span id="enemy-name">火箭队 喵喵</span>
+                    <span>Lv 99</span>
+                </div>
+                <div class="hp-bar-container">
+                    <div id="enemy-hp-bar" class="hp-bar-fill"></div>
+                </div>
+            </div>
+            <!-- 使用 PokeAPI 的官方黑白版动态精灵图 (喵喵 ID: 52) -->
+            <img id="enemy-sprite" class="sprite" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/52.gif" alt="喵喵">
+
+            <!-- 玩家 (动态更换) -->
+            <div class="status-card player-status">
+                <div class="flex justify-between font-bold">
+                    <span id="player-name">皮卡丘</span>
+                    <span>Lv 50</span>
+                </div>
+                <div class="hp-bar-container">
+                    <div id="player-hp-bar" class="hp-bar-fill" style="width: 100%;"></div>
+                </div>
+                <div id="player-hp-text" class="hp-text">100 / 100</div>
+            </div>
+            <!-- 玩家背影 -->
+            <img id="player-sprite" class="sprite" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/back/25.gif" alt="玩家宝可梦">
+            
+            <!-- 文字特效 -->
+            <div id="effect-layer">效果拔群！</div>
+        </div>
+
+        <!-- 对话与选项区 -->
+        <div class="dialogue-box">
+            <div id="dialogue-text">野生 火箭队 喵喵 跳出来了！</div>
+            <div id="options-container" class="options-grid hidden">
+                <!-- 按钮动态生成 -->
+            </div>
+            <div class="text-right mt-2">
+                <button id="next-btn" class="hidden bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-full font-bold text-lg shadow-[0_4px_0_#2563eb] active:translate-y-1 active:shadow-none transition-all">
+                    继续 ▼
+                </button>
+            </div>
+        </div>
+        
+    </div>
+
+    <script>
+        // 核心题库，加入 PokeAPI 的全国图鉴 ID 以获取真实的动画素材
+        const quizData = [
+            { id: 25, pokemon: "皮卡丘", skill: "十万伏特", q: "老师的桌子上有一（ ）书。", options: ["本", "张", "只"], ans: "本" },
+            { id: 7,  pokemon: "杰尼龟", skill: "水枪", q: "哥哥买了一（ ）新汽车。", options: ["把", "辆", "件"], ans: "辆" },
+            { id: 4,  pokemon: "小火龙", skill: "喷射火焰", q: "花园里开了一（ ）美丽的红花。", options: ["朵", "支", "颗"], ans: "朵" },
+            { id: 1,  pokemon: "妙蛙种子", skill: "飞叶快刀", q: "我有一（ ）尖尖的铅笔。", options: ["双", "支", "条"], ans: "支" },
+            { id: 39, pokemon: "胖丁", skill: "巨声", q: "妈妈送给我一（ ）漂亮的裙子。", options: ["件", "张", "本"], ans: "件" },
+            { id: 54, pokemon: "可达鸭", skill: "意念头锤", q: "昨天我不小心弄丢了一（ ）尺。", options: ["把", "个", "辆"], ans: "把" },
+            { id: 143,pokemon: "卡比兽", skill: "泰山压顶", q: "动物园里有一（ ）可爱的大象。", options: ["朵", "本", "只"], ans: "只" },
+            { id: 94, pokemon: "耿鬼", skill: "暗影球", q: "弟弟今天穿了一（ ）新鞋子。", options: ["双", "条", "把"], ans: "双" },
+            { id: 133,pokemon: "伊布", skill: "电光一闪", q: "画画之前，我拿了一（ ）白纸。", options: ["颗", "张", "件"], ans: "张" },
+            { id: 150,pokemon: "超梦", skill: "精神击破", q: "鱼缸里有一（ ）游来游去的小鱼。", options: ["条", "只", "辆"], ans: "条" }
+        ];
+
+        let currentRound = 0;
+        let enemyHP = 100;
+        let playerHP = 100; // 加入玩家血量
+        let isAnimating = false;
+        
+        let correctCount = 0;
+        let wrongCount = 0;
+
+        function initPinyinStatic() {
+            if (typeof pinyinPro === 'undefined') return;
+            const { html } = pinyinPro;
+            const ids = ['title-text', 'rule-text', 'start-btn-text', 'enemy-name', 'score-label-correct', 'score-label-wrong', 'volume-label'];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = html(el.innerText);
+            });
+        }
+        
+        window.addEventListener('DOMContentLoaded', initPinyinStatic);
+
+        // --- 音效生成器 (复古 8-bit 风格) ---
+        let synth, noiseSynth;
+        let lowHpSynth, lowHpLoop;
+        let isLowHpPlaying = false;
+
+        function initAudio() {
+            if (typeof Tone !== 'undefined') {
+                synth = new Tone.Synth().toDestination();
+                noiseSynth = new Tone.NoiseSynth({
+                    noise: { type: 'white' },
+                    envelope: { attack: 0.005, decay: 0.2, sustain: 0, release: 0 }
+                }).toDestination();
+
+                // 1. 红血警报音合成器
+                lowHpSynth = new Tone.Synth({
+                    oscillator: { type: "square" },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+                }).toDestination();
+
+                lowHpLoop = new Tone.Loop((time) => {
+                    lowHpSynth.triggerAttackRelease("E5", "16n", time);
+                    lowHpSynth.triggerAttackRelease("C5", "16n", time + 0.15);
+                }, "1n"); // 每小节响一次“滴嘟”警报
+                
+                // 2. 绑定音量控制拉杆
+                const volSlider = document.getElementById('volume-slider');
+                if (volSlider) {
+                    const updateVol = () => {
+                        const val = parseFloat(volSlider.value);
+                        // 当拉到最小时 (-40) 视为静音
+                        Tone.Destination.volume.value = val <= -40 ? -Infinity : val;
+                        
+                        // 同步控制真实 BGM 的音量 (0.0 到 1.0)
+                        const audioTag = document.getElementById('bgm-audio');
+                        if (audioTag) {
+                            if (val <= -40) {
+                                audioTag.volume = 0;
+                            } else {
+                                // 将 Tone.js 的 -40 ~ 0 映射到 HTML Audio 的音量，并设最大值为 0.5 防止背景音乐盖过特效音
+                                audioTag.volume = ((val + 40) / 40) * 0.5;
+                            }
+                        }
+                    };
+                    volSlider.addEventListener('input', updateVol);
+                    updateVol(); // 初始化音量
+                }
+                
+                // 启动引擎主时钟
+                Tone.Transport.bpm.value = 130;
+                Tone.Transport.start();
+            }
+        }
+
+        function playAttackSound() {
+            if (synth) synth.triggerAttackRelease("C5", "8n"); // 清脆的攻击音
+        }
+        function playEnemyAttackSound() {
+            if (synth) synth.triggerAttackRelease("G2", "8n"); // 低沉的敌人攻击音
+        }
+        function playHitSound() {
+            if (noiseSynth) noiseSynth.triggerAttackRelease("8n"); // 挨打的爆炸杂音
+        }
+        
+        // 胜利的 8-bit 通关音效 (琶音)
+        function playVictorySound() {
+            if (synth) {
+                const now = Tone.now();
+                synth.triggerAttackRelease("C4", "8n", now);
+                synth.triggerAttackRelease("E4", "8n", now + 0.15);
+                synth.triggerAttackRelease("G4", "8n", now + 0.3);
+                synth.triggerAttackRelease("C5", "2n", now + 0.45);
+            }
+        }
+        // ---------------------------------
+
+        // DOM Elements
+        const textDisplay = document.getElementById('dialogue-text');
+        const optionsContainer = document.getElementById('options-container');
+        const nextBtn = document.getElementById('next-btn');
+        const playerSprite = document.getElementById('player-sprite');
+        const playerName = document.getElementById('player-name');
+        const enemySprite = document.getElementById('enemy-sprite');
+        const enemyHpBar = document.getElementById('enemy-hp-bar');
+        const playerHpBar = document.getElementById('player-hp-bar');
+        const playerHpText = document.getElementById('player-hp-text');
+        const effectLayer = document.getElementById('effect-layer');
+        const battleArea = document.getElementById('battle-area');
+        const startScreen = document.getElementById('start-screen');
+
+        function typeText(text, callback) {
+            textDisplay.innerHTML = '';
+            
+            if (typeof pinyinPro !== 'undefined') {
+                const { html } = pinyinPro;
+                const tempDiv = document.createElement('div');
+                const lines = text.split('\n');
+                
+                // 逐行转换拼音以保留连读变调上下文
+                lines.forEach((line, index) => {
+                    const lineSpan = document.createElement('span');
+                    lineSpan.innerHTML = html(line);
+                    
+                    // 将拼音节点转移到临时容器
+                    while(lineSpan.firstChild) {
+                        tempDiv.appendChild(lineSpan.firstChild);
+                    }
+                    if (index < lines.length - 1) {
+                        tempDiv.appendChild(document.createElement('br'));
+                    }
+                });
+                
+                const nodes = Array.from(tempDiv.childNodes);
+                let i = 0;
+                const speed = 40;
+                
+                function typeWriter() {
+                    if (i < nodes.length) {
+                        textDisplay.appendChild(nodes[i]);
+                        i++;
+                        setTimeout(typeWriter, speed);
+                    } else if (callback) {
+                        callback();
+                    }
+                }
+                typeWriter();
+            } else {
+                // 如果拼音库未加载的降级方案
+                let i = 0;
+                const speed = 30;
+                function typeWriter() {
+                    if (i < text.length) {
+                        textDisplay.innerHTML += text.charAt(i) === '\n' ? '<br>' : text.charAt(i);
+                        i++;
+                        setTimeout(typeWriter, speed);
+                    } else if (callback) {
+                        callback();
+                    }
+                }
+                typeWriter();
+            }
+        }
+
+        // 初始化游戏（点击按钮后调用，解决浏览器自动播放限制）
+        function initGame() {
+            // 1. 播放 BGM，并加入防拦截与强制音量同步机制
+            const bgm = document.getElementById('bgm-audio');
+            if (bgm) {
+                const volSlider = document.getElementById('volume-slider');
+                if (volSlider) {
+                    const val = parseFloat(volSlider.value);
+                    bgm.volume = val <= -40 ? 0 : ((val + 40) / 40) * 0.5;
+                }
+                
+                bgm.play().catch(e => {
+                    console.warn("BGM播放被拦截或加载慢，等待重试", e);
+                    // 终极备用方案：只要用户再点击屏幕任何一个地方，立刻强制播放
+                    document.body.addEventListener('click', () => { 
+                        bgm.play().catch(err => console.log(err)); 
+                    }, { once: true });
+                });
+            }
+
+            // 2. 异步启动 Tone.js 特效音效引擎
+            if (typeof Tone !== 'undefined') {
+                Tone.start().then(() => {
+                    initAudio();
+                }).catch(error => {
+                    console.warn("无法启动特效音效，游戏将无声继续", error);
+                });
+            }
+            
+            startScreen.classList.add('hidden');
+            startGame();
+        }
+
+        function startGame() {
+            typeText("野生 火箭队 喵喵 跳出来了！", () => {
+                setTimeout(loadRound, 1000);
+            });
+        }
+
+        function loadRound() {
+            if (currentRound >= quizData.length) {
+                showVictory();
+                return;
+            }
+
+            const data = quizData[currentRound];
+            isAnimating = false;
+            
+            // 更新玩家宝可梦真实的背面动画 (从PokeAPI获取)
+            playerSprite.src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/back/${data.id}.gif`;
+            // 如果GIF加载失败（网络问题），降级为静态图片
+            playerSprite.onerror = function() {
+                this.src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/${data.id}.png`;
+            };
+            
+            playerName.innerHTML = typeof pinyinPro !== 'undefined' ? pinyinPro.html(data.pokemon) : data.pokemon;
+            nextBtn.classList.add('hidden');
+            optionsContainer.classList.add('hidden');
+
+            // 打字机效果显示题目
+            const roundText = `就决定是你了，${data.pokemon}！\n题目：${data.q}`;
+            typeText(roundText, () => {
+                showOptions(data);
+            });
+        }
+
+        function showOptions(data) {
+            optionsContainer.innerHTML = '';
+            optionsContainer.classList.remove('hidden');
+            
+            // 打乱选项
+            const shuffledOptions = [...data.options].sort(() => Math.random() - 0.5);
+
+            shuffledOptions.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-option';
+                
+                btn.innerHTML = typeof pinyinPro !== 'undefined' ? pinyinPro.html(opt) : opt;
+                btn.dataset.value = opt; // 保存原始值，因为 innerText 会包含拼音字母
+                
+                btn.onclick = () => handleAnswer(opt, data, btn);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(selected, data, btnElement) {
+            if (isAnimating) return;
+            isAnimating = true;
+
+            const allBtns = optionsContainer.querySelectorAll('button');
+            allBtns.forEach(b => b.disabled = true); // 锁定按钮
+
+            if (selected === data.ans) {
+                // 答对：玩家攻击
+                correctCount++;
+                document.getElementById('score-correct').innerText = correctCount;
+                
+                btnElement.classList.add('correct');
+                typeText(`${data.pokemon} 使用了 ${data.skill}！`, () => {
+                    executeAttackAnimation();
+                });
+            } else {
+                // 答错：敌人反击
+                wrongCount++;
+                document.getElementById('score-wrong').innerText = wrongCount;
+                
+                btnElement.classList.add('wrong');
+                // 标出正确答案
+                allBtns.forEach(b => {
+                    if (b.dataset.value === data.ans) b.classList.add('correct');
+                });
+                
+                typeText(`哎呀！答错了！\n火箭队 喵喵 趁机使用了 疯狂乱抓！`, () => {
+                    executeEnemyAttackAnimation();
+                });
+            }
+        }
+
+        function executeAttackAnimation() {
+            // 1. 玩家冲撞动画 & 播放音效
+            playerSprite.classList.add('anim-tackle');
+            playAttackSound();
+            
+            setTimeout(() => {
+                // 2. 敌人受击动画 & 场景闪烁
+                enemySprite.classList.add('anim-damage');
+                battleArea.classList.add('flash-bg');
+                playHitSound(); // 受击音效
+                
+                effectLayer.innerHTML = typeof pinyinPro !== 'undefined' ? pinyinPro.html("效果拔群！") : "效果拔群！";
+                effectLayer.style.color = "#ffde00";
+                effectLayer.style.opacity = 1;
+
+                // 3. 扣血逻辑
+                enemyHP = Math.max(0, enemyHP - 10);
+                updateHPBar();
+
+                setTimeout(() => {
+                    effectLayer.style.opacity = 0;
+                    battleArea.classList.remove('flash-bg');
+                }, 400);
+
+            }, 300); // 在冲撞动画的中间触发受击
+
+            // 动画清理与下一步
+            setTimeout(() => {
+                playerSprite.classList.remove('anim-tackle');
+                enemySprite.classList.remove('anim-damage');
+                
+                if (enemyHP <= 0) {
+                    typeText("效果拔群！\n火箭队 喵喵 倒下了！", () => {
+                        enemySprite.classList.add('anim-faint');
+                        setTimeout(() => {
+                            showVictory();
+                        }, 1500);
+                    });
+                } else {
+                    typeText("效果拔群！", () => {
+                        nextBtn.innerHTML = typeof pinyinPro !== 'undefined' ? pinyinPro.html("下一回合 ▼") : "下一回合 ▼";
+                        nextBtn.classList.remove('hidden');
+                        nextBtn.onclick = () => {
+                            currentRound++;
+                            loadRound();
+                        };
+                    });
+                }
+            }, 1000);
+        }
+
+        function executeEnemyAttackAnimation() {
+            // 1. 敌人冲撞动画 & 播放音效
+            enemySprite.classList.add('anim-enemy-tackle');
+            playEnemyAttackSound();
+            
+            setTimeout(() => {
+                // 2. 玩家受击动画 & 场景闪烁
+                playerSprite.classList.add('anim-damage');
+                battleArea.classList.add('flash-bg');
+                playHitSound(); // 受击音效
+                
+                effectLayer.innerHTML = typeof pinyinPro !== 'undefined' ? pinyinPro.html("受到伤害！") : "受到伤害！";
+                effectLayer.style.color = "#ef4444"; // 红色特效字
+                effectLayer.style.opacity = 1;
+
+                // 3. 玩家扣血逻辑 (每次扣20点，5次Game Over)
+                playerHP = Math.max(0, playerHP - 20);
+                updatePlayerHPBar();
+
+                setTimeout(() => {
+                    effectLayer.style.opacity = 0;
+                    battleArea.classList.remove('flash-bg');
+                }, 400);
+
+            }, 300);
+
+            // 动画清理与下一步
+            setTimeout(() => {
+                enemySprite.classList.remove('anim-enemy-tackle');
+                playerSprite.classList.remove('anim-damage');
+                
+                const currentPokemon = quizData[currentRound].pokemon;
+                
+                if (playerHP <= 0) {
+                    typeText(`糟了！${currentPokemon} 倒下了！\n眼前一黑...`, () => {
+                        playerSprite.classList.add('anim-faint');
+                        setTimeout(() => {
+                            showGameOver();
+                        }, 1500);
+                    });
+                } else {
+                    typeText(`${currentPokemon} 受到了伤害！\n再试一次吧！`, () => {
+                        nextBtn.innerHTML = typeof pinyinPro !== 'undefined' ? pinyinPro.html("重新挑战本题 ↻") : "重新挑战本题 ↻";
+                        nextBtn.classList.remove('hidden');
+                        nextBtn.onclick = () => {
+                            nextBtn.classList.add('hidden');
+                            loadRound(); // 重新加载这一题
+                        };
+                    });
+                }
+            }, 1000);
+        }
+
+
+        function updateHPBar() {
+            enemyHpBar.style.width = `${enemyHP}%`;
+            // 根据血量变色 (绿 -> 黄 -> 红)
+            if (enemyHP <= 20) {
+                enemyHpBar.style.background = 'linear-gradient(to bottom, #f87171, #ef4444)';
+            } else if (enemyHP <= 50) {
+                enemyHpBar.style.background = 'linear-gradient(to bottom, #facc15, #eab308)';
+            }
+        }
+
+        function updatePlayerHPBar() {
+            playerHpBar.style.width = `${playerHP}%`;
+            playerHpText.innerText = `${playerHP} / 100`;
+            // 根据血量变色 (绿 -> 黄 -> 红)
+            if (playerHP <= 20) {
+                playerHpBar.style.background = 'linear-gradient(to bottom, #f87171, #ef4444)';
+                // 启动红血警报音效
+                if (lowHpLoop && !isLowHpPlaying && playerHP > 0) {
+                    lowHpLoop.start();
+                    isLowHpPlaying = true;
+                }
+            } else if (playerHP <= 50) {
+                playerHpBar.style.background = 'linear-gradient(to bottom, #facc15, #eab308)';
+            } else {
+                playerHpBar.style.background = 'linear-gradient(to bottom, #4ade80, #22c55e)';
+            }
+            
+            // 如果倒下，停止警报音效
+            if (playerHP <= 0 && isLowHpPlaying) {
+                if (lowHpLoop) lowHpLoop.stop();
+                isLowHpPlaying = false;
+            }
+        }
+
+        function showVictory() {
+            optionsContainer.classList.add('hidden');
+            const bgm = document.getElementById('bgm-audio');
+            if (bgm) bgm.pause(); // 胜利时停止BGM
+            playVictorySound(); // 播放通关音效
+            
+            typeText(`战斗胜利！你获得了 1000 经验值！\n总计：答对 ${correctCount} 题，答错 ${wrongCount} 题。`, () => {
+                nextBtn.innerHTML = typeof pinyinPro !== 'undefined' ? pinyinPro.html("重新开始 ↻") : "重新开始 ↻";
+                nextBtn.classList.remove('hidden');
+                nextBtn.onclick = () => location.reload();
+            });
+        }
+
+        function showGameOver() {
+            optionsContainer.classList.add('hidden');
+            const bgm = document.getElementById('bgm-audio');
+            if (bgm) bgm.pause(); // 失败时停止BGM
+            if (lowHpLoop) lowHpLoop.stop();
+            
+            typeText("挑战失败... 没关系，复习一下再来吧！", () => {
+                nextBtn.innerHTML = typeof pinyinPro !== 'undefined' ? pinyinPro.html("重新开始游戏 ↻") : "重新开始游戏 ↻";
+                nextBtn.classList.remove('hidden');
+                nextBtn.onclick = () => location.reload();
+            });
+        }
+
+        // 移除 window.onload 自动启动，改为等待玩家点击“开始战斗”
+        // window.onload = startGame;
+
+    </script>
+</body>
+</html>
